@@ -1,0 +1,102 @@
+name: macOS Build
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+  workflow_dispatch:
+
+env:
+  QT_VERSION: '6.9.1'
+  HIDAPI_VERSION: 'hidapi-0.15.0'
+  HIDAPI_DIR: ${{ github.workspace }}/vendor/hidapi
+
+jobs:
+  build:
+    name: Universal
+    runs-on: macos-15
+
+    steps:
+    - name: Checkout project repository
+      uses: actions/checkout@v4
+
+    - name: Checkout hidapi repository
+      uses: actions/checkout@v4
+      with:
+        repository: 'libusb/hidapi'
+        ref: ${{ env.HIDAPI_VERSION }}
+        path: ${{ env.HIDAPI_DIR }}
+
+    - name: Build hidapi
+      working-directory: ${{ env.HIDAPI_DIR }}
+      run: |
+        cmake . -B ./build \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=./install \
+          -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+        cmake --build ./build
+        cmake --install ./build
+
+    - name: Install Qt
+      uses: jurplel/install-qt-action@v4
+      with:
+        host: 'mac'
+        arch: 'clang_64'
+        target: 'desktop'
+        version: ${{ env.QT_VERSION }}
+
+    - name: Configure CMake project
+      run: |
+        cmake -S . -B ./build -G Ninja \
+          -DCMAKE_BUILD_TYPE=Release \
+          -DCMAKE_INSTALL_PREFIX=./install \
+          -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" \
+          -DCMAKE_PREFIX_PATH="${{ env.HIDAPI_DIR }}/install;${{ env.QT_ROOT_DIR }}"
+
+    - name: Build with CMake
+      run: |
+        cmake --build ./build --config Release
+        cmake --install ./build
+
+    - name: Deploy with dependencies
+      run: |
+        APP_NAME="mini5cfg"
+        APP_BUNDLE_PATH="install/${APP_NAME}.app"
+        FRAMEWORKS_PATH="${APP_BUNDLE_PATH}/Contents/Frameworks"
+        EXECUTABLE_PATH="${APP_BUNDLE_PATH}/Contents/MacOS/${APP_NAME}"
+        HIDAPI_LIB_NAME="libhidapi.0.dylib"
+        HIDAPI_SOURCE_PATH="${{ env.HIDAPI_DIR }}/install/lib/${HIDAPI_LIB_NAME}"
+
+        echo "Running macdeployqt for Qt dependencies..."
+        ${{ env.QT_ROOT_DIR }}/bin/macdeployqt "${APP_BUNDLE_PATH}" -verbose=2
+
+        echo "Manually copying and linking hidapi..."
+        cp -v "${HIDAPI_SOURCE_PATH}" "${FRAMEWORKS_PATH}/${HIDAPI_LIB_NAME}"
+
+        ORIGINAL_HIDAPI_PATH=$(otool -L "${EXECUTABLE_PATH}" | grep 'libhidapi' | awk '{print $1}')
+        echo "Updating executable reference: ${ORIGINAL_HIDAPI_PATH} -> @rpath/${HIDAPI_LIB_NAME}"
+        install_name_tool -change "${ORIGINAL_HIDAPI_PATH}" "@rpath/${HIDAPI_LIB_NAME}" "${EXECUTABLE_PATH}"
+
+        echo "Updating dylib ID for: ${FRAMEWORKS_PATH}/${HIDAPI_LIB_NAME}"
+        install_name_tool -id "@rpath/${HIDAPI_LIB_NAME}" "${FRAMEWORKS_PATH}/${HIDAPI_LIB_NAME}"
+
+        echo "Creating final disk image..."
+        ${{ env.QT_ROOT_DIR }}/bin/macdeployqt "${APP_BUNDLE_PATH}" -dmg
+
+    - name: Archive application bundle
+      run: |
+        cd install
+        zip -r mini5cfg.zip mini5cfg.app
+
+    - name: Upload application artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: mini5cfg.zip
+        path: install/mini5cfg.zip
+
+    - name: Upload disk image artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: mini5cfg.dmg
+        path: install/mini5cfg.dmg
