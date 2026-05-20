@@ -48,6 +48,8 @@ class hid_context final: public QThread
         auto get_btn_calibration() const -> std::optional<btn_calibration>;
         auto set_btn_calibration(std::uint8_t button,
             std::uint16_t up, std::uint16_t down) const -> bool;
+        auto get_actuation_point() const -> int;
+        auto set_actuation_point(std::uint8_t press, std::uint8_t release) const -> bool;
         auto set_btn_rgb(std::uint8_t button, QColor color) const -> bool;
         auto reset(reboot_mode mode, bool write) const -> void;
 

@@ -21,6 +21,8 @@ class main_window final: public QMainWindow
         auto on_input_report(const USB_InputReport_USBemani_t& report) const -> void;
         auto on_button_selector_currentIndexChanged(int index) const -> void;
         auto on_recalibrate_button_clicked() -> void;
+        auto on_apply_actuation_point_button_clicked() -> void;
+
 
     protected:
         auto showEvent(QShowEvent* event) -> void override;

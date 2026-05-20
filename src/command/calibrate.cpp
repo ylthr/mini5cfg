@@ -5,6 +5,8 @@ namespace detail
 {
     auto constexpr static id_get = 0x01;
     auto constexpr static id_set = 0x02;
+    auto constexpr static actuation_point_get = 0x03;
+    auto constexpr static actuation_point_set = 0x04;
 
     enum class type: std::uint8_t
         { up, down, raw };
@@ -79,6 +81,32 @@ auto hid_context::set_btn_calibration(const std::uint8_t button,
         return false;
 
     return static_cast<std::uint8_t>(response->status) == 0x00; // success enum
+}
+
+auto hid_context::set_actuation_point(std::uint8_t press, std::uint8_t release) const -> bool
+{
+    auto data = std::array<std::uint8_t, 62> {};
+
+    data[0] = press;
+    data[1] = release;
+
+    auto const response = command(detail::actuation_point_set, data);
+
+    if (!response)
+        return false;
+
+    return true;
+}
+
+auto hid_context::get_actuation_point() const -> int
+{
+    return 0;
+    /*
+    auto const response = command(detail::actuation_point_get, { });
+
+    if (!response)
+        return -1; 
+    */
 }
 
 auto hid_context::set_btn_rgb(const std::uint8_t button, const QColor color) const -> bool

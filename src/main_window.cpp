@@ -1,4 +1,8 @@
 #include <QMessageBox>
+#include <QDoubleValidator>
+#include <QDebug>
+#include <QLineEdit>
+
 #include "main_window.h"
 #include "ui_main_window.h"
 #include "calibrate_wizard.h"
@@ -8,6 +12,10 @@ main_window::main_window(hid_context* hid):
     _hid { hid }, _ui { new Ui::main_window }
 {
     _ui->setupUi(this);
+
+    auto* validator = new QDoubleValidator(0.0, 1.0, 2, this);
+    validator->setNotation(QDoubleValidator::StandardNotation);
+    _ui->line_edit->setValidator(validator);
 }
 
 main_window::~main_window()
@@ -63,6 +71,7 @@ auto main_window::on_device_disconnected() -> void
 
 auto main_window::on_input_report(const USB_InputReport_USBemani_t& report) const -> void
 {
+    //qDebug() << _hid->get_actuation_point(convertedValue, convertedValue - 5);
     auto constexpr framerate = 60;
     auto constexpr frametime = std::chrono::milliseconds { 1000 / framerate };
 
@@ -155,4 +164,19 @@ auto main_window::showEvent(QShowEvent* event) -> void
 
         _ui->button_selector->setCurrentIndex(i);
     });
+}
+
+auto main_window::on_apply_actuation_point_button_clicked() -> void
+{
+    auto value = _ui->line_edit->text().toDouble();
+    std::uint8_t convertedValue = static_cast<std::uint8_t>(255 * value);
+
+    auto result = _hid->set_actuation_point(convertedValue, convertedValue - 5);
+
+    if (!result) {
+        qDebug() << "something went wrong";
+        return;
+    }
+
+    qDebug() << "actuation point configured";
 }
